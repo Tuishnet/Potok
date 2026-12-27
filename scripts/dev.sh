@@ -15,7 +15,12 @@ if [[ ! -f $APP/Contents/Resources/Assets.car || Resources/Potok.icon/icon.json 
   xcrun actool Resources/Potok.icon --compile "$APP/Contents/Resources" --app-icon Potok --platform macosx \
     --minimum-deployment-target 27.0 --output-partial-info-plist dist/icon.plist > dist/actool.log
 fi
-[[ -d $APP/Contents/Helpers/qbittorrent-nox.app ]] || ditto "$ENGINE" "$APP/Contents/Helpers/qbittorrent-nox.app"
+NOX=Contents/MacOS/qbittorrent-nox
+HELPER="$APP/Contents/Helpers/qbittorrent-nox.app"
+if [[ ! -d $HELPER || $ENGINE/$NOX -nt $HELPER/$NOX ]]; then
+  rm -rf "$HELPER"
+  ditto "$ENGINE" "$HELPER"
+fi
 
 BUILT="$(swift build --show-bin-path)/Potok"
 MODE=dist/last-mode

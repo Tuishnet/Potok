@@ -13,3 +13,5 @@ cp Resources/ru.lproj/*.strings "$RES/ru.lproj/"
 sed -nE 's/^(".*") = ".*";$/\1 = \1;/p' Resources/en.lproj/Localizable.strings > "$RES/ru.lproj/Localizable.strings"
 plutil -lint -s "$RES"/*.lproj/*.strings
 cp "$(swift build -c $CONFIG --show-bin-path)/Potok" "$APP/Contents/MacOS/"
+# в отладочных записях остаются пути этого Mac, в релизе они не нужны
+if [[ $CONFIG == release ]]; then strip -S "$APP/Contents/MacOS/Potok"; fi
