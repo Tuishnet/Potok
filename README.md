@@ -49,4 +49,7 @@ swift test              # часть тестов гоняет команды н
 
 ## Лицензия
 
-GPL-2.0-or-later, как у qBittorrent (см. `LICENSE`).
+«Поток» — GPL-3.0-or-later (см. `LICENSE`).
+
+Правки движка в `engine/patches` — GPL-2.0-or-later с исключением для OpenSSL, как и исходники
+[qBittorrent](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.2/COPYING), к которым они относятся.
