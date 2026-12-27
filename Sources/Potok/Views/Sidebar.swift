@@ -1,0 +1,100 @@
+import SwiftUI
+
+enum SidebarItem: Hashable {
+    case filter(Filter)
+    case category(String), tag(String), tracker(String)
+    case search, rss, creator, log
+
+    var isList: Bool {
+        switch self {
+        case .search, .rss, .creator, .log: false
+        default: true
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .filter(let filter): filter.title
+        case .category(let name): name.isEmpty ? "Без категории" : name
+        case .tag(let name): name.isEmpty ? "Без меток" : name
+        case .tracker(let host): host.isEmpty ? "Без трекера" : host
+        case .search: "Поиск"
+        case .rss: "RSS"
+        case .creator: "Создание торрента"
+        case .log: "Журнал"
+        }
+    }
+
+    func matches(_ torrent: Torrent) -> Bool {
+        switch self {
+        case .filter(let filter): filter.matches(torrent)
+        // категория включает вложенные: «Видео» показывает и «Видео/Сериалы»
+        case .category(let name): torrent.category == name || (!name.isEmpty && torrent.category.hasPrefix(name + "/"))
+        case .tag(let name): name.isEmpty ? torrent.tagList.isEmpty : torrent.tagList.contains(name)
+        case .tracker(let host): torrent.trackerHost == host
+        default: false
+        }
+    }
+}
+
+struct Sidebar: View {
+    @Environment(Store.self) private var store
+    @Binding var selection: SidebarItem?
+    @AppStorage("sidebar.categories") private var showCategories = true
+    @AppStorage("sidebar.tags") private var showTags = true
+    @AppStorage("sidebar.trackers") private var showTrackers = false
+
+    var body: some View {
+        List(selection: $selection) {
+            Section("Раздачи") {
+                ForEach(Filter.allCases) { row(.filter($0), $0.symbol) }
+            }
+            Section("Инструменты") {
+                Label("Поиск", systemImage: "magnifyingglass").tag(SidebarItem.search)
+                Label("RSS", systemImage: "dot.radiowaves.up.forward").tag(SidebarItem.rss)
+                Label("Создание торрента", systemImage: "doc.badge.plus").tag(SidebarItem.creator)
+                Label("Журнал", systemImage: "list.bullet.rectangle").tag(SidebarItem.log)
+            }
+            Section("Категории", isExpanded: $showCategories) {
+                ForEach(store.categories) { category in
+                    row(.category(category.name), "square.grid.2x2").contextMenu {
+                        Button("Изменить…") { store.sheet = .category(category, isNew: false, assign: []) }
+                        Button("Удалить категорию", role: .destructive) {
+                            store.perform { try await $0.post("torrents/removeCategories", ["categories": category.name]) }
+                        }
+                    }
+                }
+                row(.category(""), "square.dashed")
+                Button("Новая категория…", systemImage: "plus") { store.sheet = .category(Category(), isNew: true, assign: []) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+            Section("Метки", isExpanded: $showTags) {
+                ForEach(store.tags, id: \.self) { tag in
+                    row(.tag(tag), "tag").contextMenu {
+                        Button("Удалить метку", role: .destructive) {
+                            store.perform { try await $0.post("torrents/deleteTags", ["tags": tag]) }
+                        }
+                    }
+                }
+                row(.tag(""), "tag.slash")
+                Button("Новая метка…", systemImage: "plus") {
+                    store.sheet = .text(TextPrompt(title: "Новая метка") { tags in
+                        store.perform { try await $0.post("torrents/createTags", ["tags": tags]) }
+                    })
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+            Section("Трекеры", isExpanded: $showTrackers) {
+                ForEach(Set(store.torrents.map(\.trackerHost)).sorted(), id: \.self) { row(.tracker($0), "antenna.radiowaves.left.and.right") }
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 200, ideal: 225, max: 300)
+        .safeAreaInset(edge: .bottom) { SpeedCard().padding(10) }
+    }
+
+    private func row(_ item: SidebarItem, _ symbol: String) -> some View {
+        Label(item.title, systemImage: symbol)
+            .badge(store.torrents.count(where: item.matches))
+            .tag(item)
+    }
+}

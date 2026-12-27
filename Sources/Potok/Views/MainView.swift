@@ -1,0 +1,246 @@
+import Charts
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct MainView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    @State private var item: SidebarItem? = .filter(.all)
+    @State private var search = ""
+    @State private var showInspector = true
+    @State private var isDropTarget = false
+    @State private var isImporting = false
+    @State private var deleting: Set<String> = []
+    @AppStorage(SettingsKey.sort) private var sort = SortOrder.added
+
+    private var current: SidebarItem { item ?? .filter(.all) }
+
+    private var visible: [Torrent] {
+        let item = current
+        return sort.sort(store.torrents.filter {
+            item.matches($0) && (search.isEmpty || $0.name.localizedStandardContains(search))
+        })
+    }
+
+    var body: some View {
+        @Bindable var store = store
+        NavigationSplitView {
+            Sidebar(selection: $item)
+        } detail: {
+            switch current {
+            case .search: SearchView()
+            case .rss: RSSView()
+            case .creator: CreatorView()
+            case .log: LogView()
+            default: torrentList
+            }
+        }
+        .frame(minWidth: 860, minHeight: 500)
+        .dropDestination(for: URL.self) { urls, _ in
+            store.open(urls)
+            return true
+        } isTargeted: { isDropTarget = $0 }
+        .overlay { if isDropTarget { DropHint() } }
+        .animation(.snappy, value: isDropTarget)
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [UTType(filenameExtension: "torrent") ?? .data],
+                      allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { store.open(urls) }
+        }
+        .sheet(item: $store.addRequest, onDismiss: store.nextRequest) { AddSheet(request: $0) }
+        .sheet(item: $store.sheet) { ActionSheetView(sheet: $0) }
+        .confirmationDialog(deleteTitle, isPresented: Binding { !deleting.isEmpty } set: { if !$0 { deleting = [] } }) {
+            Button("Удалить вместе с файлами", role: .destructive) { store.delete(deleting, files: true) }
+            Button("Убрать только из списка") { store.delete(deleting, files: false) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Файлы попадут в Корзину, их можно будет вернуть.")
+        }
+        .alert("Не получилось", isPresented: Binding { store.errorMessage != nil } set: { if !$0 { store.errorMessage = nil } }) {
+            Button("Понятно") {}
+        } message: {
+            Text(store.errorMessage ?? "")
+        }
+        .onAppear { store.showWindow = { openWindow(id: "main") } }
+    }
+
+    private var torrentList: some View {
+            content
+                .navigationTitle(current.title)
+                .navigationSubtitle(subtitle)
+                .toolbar { toolbar }
+                .searchable(text: $search, placement: .toolbar, prompt: "Найти в списке")
+                .inspector(isPresented: $showInspector) {
+                    InspectorView().inspectorColumnWidth(min: 280, ideal: 320, max: 460)
+                }
+    }
+
+    private var deleteTitle: String {
+        if deleting.count == 1, let name = store.torrents.first(where: { deleting.contains($0.hash) })?.name {
+            return "Удалить «\(name)»?"
+        }
+        return "Удалить раздачи (\(deleting.count))?"
+    }
+
+    private var subtitle: String {
+        if store.transfer.sessionState { return "Всё приостановлено" }
+        return "↓ \(Format.speed(store.transfer.dlInfoSpeed))   ↑ \(Format.speed(store.transfer.upInfoSpeed))"
+    }
+
+    @ViewBuilder private var content: some View {
+        switch store.engine.status {
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("Движок не запустился", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Запустить снова") { Task { await store.engine.start() } }.buttonStyle(.glassProminent)
+            }
+        case _ where !store.isLoaded:
+            ProgressView("Запускаю движок…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case _ where store.torrents.isEmpty:
+            ContentUnavailableView {
+                Label("Пока пусто", systemImage: "arrow.down.circle")
+            } description: {
+                Text("Перетащи сюда .torrent или добавь magnet-ссылку.")
+            } actions: {
+                Button("Добавить торрент") { store.addFromClipboard() }.buttonStyle(.glassProminent)
+                Button("Выбрать файл…") { isImporting = true }.buttonStyle(.glass)
+            }
+        case _ where visible.isEmpty:
+            if search.isEmpty {
+                ContentUnavailableView("Здесь ничего нет", systemImage: "tray")
+            } else {
+                ContentUnavailableView.search(text: search)
+            }
+        default:
+            list
+        }
+    }
+
+    private var list: some View {
+        @Bindable var store = store
+        return List(visible, selection: $store.selection) { torrent in
+            TorrentRow(torrent: torrent)
+                .swipeActions(edge: .trailing) {
+                    Button("Удалить", systemImage: "trash", role: .destructive) { deleting = [torrent.hash] }
+                }
+                .swipeActions(edge: .leading) {
+                    if torrent.phase.isStopped {
+                        Button("Продолжить", systemImage: "play.fill") { store.start([torrent.hash]) }.tint(.green)
+                    } else {
+                        Button("Пауза", systemImage: "pause.fill") { store.pause([torrent.hash]) }.tint(.orange)
+                    }
+                }
+        }
+        .animation(.snappy, value: visible.map(\.hash))
+        .contextMenu(forSelectionType: String.self) { hashes in
+            if !hashes.isEmpty { TorrentMenu(hashes: hashes) { deleting = hashes } }
+        } primaryAction: { hashes in
+            if let torrent = store.torrents.first(where: { hashes.contains($0.hash) }) { store.reveal(torrent) }
+        }
+        .onDeleteCommand { deleting = store.selection }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        let selected = store.selected
+        ToolbarItemGroup {
+            Button("Продолжить", systemImage: "play.fill") { store.start(store.selection) }
+                .disabled(!selected.contains { $0.phase.isStopped || $0.phase.isProblem })
+            Button("Пауза", systemImage: "pause.fill") { store.pause(store.selection) }
+                .disabled(!selected.contains { !$0.phase.isStopped })
+            Button("Удалить", systemImage: "trash") { deleting = store.selection }
+                .disabled(selected.isEmpty)
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItemGroup {
+            Toggle("Ограничить скорость", systemImage: "tortoise", isOn: Binding { store.slowMode } set: { _ in store.toggleSlowMode() })
+                .help("Включить или снять ограничение скорости. Сами лимиты — в настройках.")
+            Menu("Сортировка", systemImage: "arrow.up.arrow.down") {
+                Picker("Сортировка", selection: $sort) {
+                    ForEach(SortOrder.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Menu("Добавить", systemImage: "plus") {
+                Button("Ссылка или magnet…", systemImage: "link") { store.addFromClipboard() }
+                Button("Торрент-файл…", systemImage: "doc") { isImporting = true }
+            } primaryAction: {
+                store.addFromClipboard()
+            }
+            .help("Добавить торрент")
+        }
+        ToolbarSpacer(.fixed)
+        ToolbarItem {
+            Button("Сведения", systemImage: "sidebar.trailing") { showInspector.toggle() }
+        }
+    }
+}
+
+private struct DropHint: View {
+    var body: some View {
+        Label("Отпусти, чтобы добавить", systemImage: "arrow.down.doc")
+            .font(.title2.weight(.medium))
+            .padding(28)
+            .glassEffect(.regular.tint(.accentColor.opacity(0.3)), in: .rect(cornerRadius: 28))
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
+            .allowsHitTesting(false)
+    }
+}
+
+struct SpeedCard: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Chart(store.history) { sample in
+                AreaMark(x: .value("Время", sample.id), y: .value("Загрузка", sample.download))
+                    .foregroundStyle(.linearGradient(colors: [.accentColor.opacity(0.45), .accentColor.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+                LineMark(x: .value("Время", sample.id), y: .value("Загрузка", sample.download), series: .value("Вид", "down"))
+                    .foregroundStyle(Color.accentColor)
+                LineMark(x: .value("Время", sample.id), y: .value("Отдача", sample.upload), series: .value("Вид", "up"))
+                    .foregroundStyle(.green)
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartXScale(domain: chartRange)
+            .chartYScale(domain: 0...max(64_000, store.history.map { max($0.download, $0.upload) }.max() ?? 0))
+            .frame(height: 38)
+            .accessibilityHidden(true)
+
+            HStack {
+                Label(Format.speed(store.transfer.dlInfoSpeed), systemImage: "arrow.down").foregroundStyle(.tint)
+                Spacer()
+                Label(Format.speed(store.transfer.upInfoSpeed), systemImage: "arrow.up").foregroundStyle(.green)
+            }
+            .labelIconToTitleSpacing(3)
+            .font(.caption.monospacedDigit())
+
+            Label(connection.0, systemImage: "circle.fill")
+                .labelIconToTitleSpacing(5)
+                .imageScale(.small)
+                .font(.caption2)
+                .foregroundStyle(connection.1)
+                .help(connection.2)
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 16))
+    }
+
+    private var chartRange: ClosedRange<Int> {
+        let last = max(store.history.last?.id ?? 0, 60)
+        return (last - 59)...last
+    }
+
+    private var connection: (String, Color, String) {
+        switch store.transfer.connectionStatus {
+        case "connected": ("Подключено", .green, "Другие участники могут подключаться к тебе.")
+        case "firewalled": ("Только исходящие", .orange, "Качать можно, но сами участники к тебе пока не подключались. Возможно, закрыт порт.")
+        default: ("Нет соединения", .secondary, "Движок не принимает соединения.")
+        }
+    }
+}

@@ -1,0 +1,6 @@
+.build/
+dist/
+engine/out/
+engine/work/
+.DS_Store
+/Запустить*.app/
