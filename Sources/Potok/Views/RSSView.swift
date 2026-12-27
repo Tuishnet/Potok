@@ -60,7 +60,7 @@ struct RSSView: View {
                 Menu("Добавить", systemImage: "plus") {
                     Button("Ленту…", action: addFeed)
                     Button("Папку…") {
-                        store.sheet = .text(TextPrompt(title: "Новая папка") { name in run("rss/addFolder", ["path": path(name)]) })
+                        store.sheet = .text(TextPrompt(title: String(localized: "Новая папка")) { name in run("rss/addFolder", ["path": path(name)]) })
                     }
                 }
             }
@@ -102,7 +102,7 @@ struct RSSView: View {
         Button("Отметить прочитанным") { run("rss/markAsRead", ["itemPath": item.path]) }
         Divider()
         Button("Переименовать…") {
-            store.sheet = .text(TextPrompt(title: "Название", text: item.name) { name in
+            store.sheet = .text(TextPrompt(title: String(localized: "Название"), text: item.name) { name in
                 let parent = item.path.split(separator: "\\").dropLast().joined(separator: "\\")
                 run("rss/moveItem", ["itemPath": item.path, "destPath": parent.isEmpty ? name : parent + "\\" + name])
             })
@@ -115,10 +115,10 @@ struct RSSView: View {
         }
         if let url = item.url {
             Button("Изменить адрес…") {
-                store.sheet = .text(TextPrompt(title: "Адрес ленты", text: url) { new in run("rss/setFeedURL", ["path": item.path, "url": new]) })
+                store.sheet = .text(TextPrompt(title: String(localized: "Адрес ленты"), text: url) { new in run("rss/setFeedURL", ["path": item.path, "url": new]) })
             }
             Button("Как часто обновлять…") {
-                store.sheet = .text(TextPrompt(title: "Обновлять каждые, секунд", hint: "0 — как в общих настройках.", text: "\(item.refreshInterval)") { text in
+                store.sheet = .text(TextPrompt(title: String(localized: "Обновлять каждые, секунд"), hint: String(localized: "0 — как в общих настройках."), text: "\(item.refreshInterval)") { text in
                     run("rss/setFeedRefreshInterval", ["path": item.path, "refreshInterval": "\(max(0, Int(text) ?? 0))"])
                 })
             }
@@ -174,14 +174,14 @@ struct RSSView: View {
 
     private func download(_ keys: Set<String>) {
         let links = chosen(keys).map(\.torrentURL).filter(Store.isLink)
-        if links.isEmpty { store.errorMessage = "В статье нет ссылки на торрент. Открой страницу и посмотри там." }
+        if links.isEmpty { store.errorMessage = String(localized: "В статье нет ссылки на торрент. Открой страницу и посмотри там.") }
         store.enqueue(links.map { AddRequest(source: .link($0)) })
     }
 
     private func addFeed() {
-        store.sheet = .text(TextPrompt(title: "Адрес RSS-ленты", hint: "Например, https://example.org/rss") { url in
+        store.sheet = .text(TextPrompt(title: String(localized: "Адрес RSS-ленты"), hint: String(localized: "Например, https://example.org/rss")) { url in
             guard ["http", "https"].contains(URL(string: url)?.scheme?.lowercased()) else {
-                store.errorMessage = "Адрес ленты должен начинаться с http:// или https://"
+                store.errorMessage = String(localized: "Адрес ленты должен начинаться с http:// или https://")
                 return
             }
             let host = URL(string: url)?.host() ?? url
@@ -250,12 +250,12 @@ private struct RulesView: View {
                         Label(name, systemImage: store.rss.rules[name]?["enabled"].bool == true ? "checkmark.circle.fill" : "circle")
                             .contextMenu {
                                 Button("Переименовать…") {
-                                    prompt = TextPrompt(title: "Название правила", text: name) { new in
+                                    prompt = TextPrompt(title: String(localized: "Название правила"), text: name) { new in
                                         run("rss/renameRule", ["ruleName": name, "newRuleName": new], then: new)
                                     }
                                 }
                                 Button("Сделать копию") {
-                                    let copy = name + " (копия)"
+                                    let copy = name + String(localized: " (копия)")
                                     run("rss/cloneRule", ["sourceName": name, "cloneName": copy], then: copy)
                                 }
                                 Button("Забыть скачанные серии") {
@@ -269,7 +269,7 @@ private struct RulesView: View {
                     }
                     HStack {
                         Button("Новое", systemImage: "plus") {
-                            prompt = TextPrompt(title: "Название правила") { name in
+                            prompt = TextPrompt(title: String(localized: "Название правила")) { name in
                                 guard store.rss.rules[name] == nil else { return selected = name }
                                 save(.object(["enabled": .bool(false)]), name)
                             }
@@ -328,7 +328,7 @@ private struct RulesView: View {
     private func exportRules() {
         store.perform { api in
             let data = try await api.get("rss/exportRules")
-            if let url = await Panels.save(name: "Правила RSS.json") { try data.write(to: url) }
+            if let url = await Panels.save(name: String(localized: "Правила RSS.json")) { try data.write(to: url) }
         }
     }
 
@@ -386,7 +386,7 @@ private struct RuleEditor: View {
                 } set: { text in
                     draft["torrentParams"]["tags"] = .array(text.split(separator: ",").map { .string($0.trimmingCharacters(in: .whitespaces)) })
                 })
-                FolderField(title: "Папка", path: Binding { draft["torrentParams"]["save_path"].string } set: { path in
+                FolderField(title: String(localized: "Папка"), path: Binding { draft["torrentParams"]["save_path"].string } set: { path in
                     draft["torrentParams"]["save_path"] = .string(path)
                     if path.isEmpty {
                         var params = draft["torrentParams"].object
@@ -395,7 +395,7 @@ private struct RuleEditor: View {
                     } else {
                         draft["torrentParams"]["use_auto_tmm"] = .bool(false)
                     }
-                }, placeholder: "как обычно")
+                }, placeholder: String(localized: "как обычно"))
                 Toggle("Добавлять на паузе", isOn: Binding { draft["torrentParams"]["stopped"].bool } set: { draft["torrentParams"]["stopped"] = .bool($0) })
             }
             Section("Подходит сейчас") {

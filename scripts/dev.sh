@@ -9,7 +9,7 @@ ENGINE=$PWD/engine/out/qbittorrent-nox.app
 swift build
 
 APP="$PWD/dist/Поток (проект).app"
-mkdir -p "$APP/Contents/"{MacOS,Helpers,Resources/ru.lproj}
+mkdir -p "$APP/Contents/"{Helpers,Resources}
 # значок собираем, только если он поменялся
 if [[ ! -f $APP/Contents/Resources/Assets.car || Resources/Potok.icon/icon.json -nt $APP/Contents/Resources/Assets.car ]]; then
   xcrun actool Resources/Potok.icon --compile "$APP/Contents/Resources" --app-icon Potok --platform macosx \
@@ -21,7 +21,7 @@ BUILT="$(swift build --show-bin-path)/Potok"
 MODE=dist/last-mode
 # код не менялся и программа открыта — просто показываем её
 if [[ -z ${1:-} && $(cat $MODE 2>/dev/null) == normal ]] && pgrep -fq "$PWD/dist/.*/MacOS/Potok$" \
-   && [[ ! $BUILT -nt $APP/Contents/MacOS/Potok && ! Resources/Info.plist -nt $APP/Contents/MacOS/Potok ]]; then
+   && [[ ! $BUILT -nt $APP/Contents/MacOS/Potok && -z $(find Resources -newer "$APP/Contents/MacOS/Potok" -type f) ]]; then
   open "$APP"
   exit
 fi
@@ -32,8 +32,7 @@ args=()
 pkill -TERM -x Potok || true
 for _ in {1..400}; do pgrep -xq Potok || break; sleep 0.05; done
 if pgrep -xq Potok; then echo "«Поток» не закрылся. Закрой его сам и повтори."; exit 1; fi
-cp Resources/Info.plist "$APP/Contents/"
-cp "$BUILT" "$APP/Contents/MacOS/"
+scripts/bundle.sh "$APP" debug
 [[ ${1:-} == --test ]] && echo test > $MODE || echo normal > $MODE
 codesign --force --sign - "$APP" 2>/dev/null
 open -n "$APP" $args

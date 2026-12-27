@@ -1,55 +1,70 @@
-# Поток
+# Potok
 
-Торрент-клиент для macOS 27: интерфейс на SwiftUI, внутри движок qBittorrent 5.3.2 без окна.
-Сделано вместе с Claude.
+[Русский](README.ru.md)
 
-## Как устроено
+A native torrent client for macOS 27: a SwiftUI app with the qBittorrent 5.3.2 engine running inside it, without a window.
+English and Russian. Made with Claude.
 
-- `Sources/Potok` — приложение. Оно запускает движок, раз в секунду опрашивает его и завершает вместе с собой.
-- `engine/patches` — наши правки движка: удаление целой папкой в Корзину, сетевые диски macOS.
-- Движок слушает только `127.0.0.1` на случайном порту и пускает по случайному ключу, новому при каждом запуске.
-- Данные движка: `~/Library/Application Support/Potok/Engine`. С обычным qBittorrent они не пересекаются.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/main-dark.png">
+  <img src="docs/main-light.png" alt="Potok main window: torrent list, sidebar and details" width="860">
+</picture>
 
-## Сборка
+## What it can do
 
-Нужен Xcode 27. Движок собирается один раз и лежит в `engine/out` (в git его нет):
+- Magnet links, `.torrent` files, creating torrents, categories, tags, queue, per-file priorities.
+- **Watch**: downloads a video in order and opens it in your player as soon as the beginning is ready.
+- RSS feeds with download rules, and search with qBittorrent plugins (needs Python).
+- Speed limits, a schedule, share limits, proxy, IP filter.
+- Control from Shortcuts, Siri and scripts with links: `potok://pause`, `potok://resume`, `potok://limit`, `potok://unlimit`
+  (use the “Open URLs” action).
+- Speed in the menu bar, notifications, deleting to the Trash.
+- A weekly check for new versions. It only tells you about them and never downloads anything.
+
+## Install
+
+Needs a Mac with Apple silicon and macOS 27. Download `Potok-….zip` from
+[Releases](https://github.com/Tuishnet/Potok/releases/latest), unpack it and move `Поток.app` (that's Potok) to Applications.
+
+The app has no paid Apple developer signature, so macOS blocks the first launch. If you trust it, open it once, then go to
+**System Settings → Privacy & Security** and click **Open Anyway**.
+Or build it yourself, as described below: a copy you built opens without the warning.
+
+## How it works
+
+- `Sources/Potok` is the app. It starts the engine, polls it once a second and stops it on quit.
+- `engine/patches` holds our engine changes: deleting whole folders to the Trash, macOS network drives.
+- The engine listens only on `127.0.0.1`, on a random port, and requires a random key that is new for every launch.
+- Data lives in `~/Library/Application Support/Potok/Engine`, separate from a regular qBittorrent.
+
+## Build
+
+You need Xcode 27.3. The engine is built once and stays in `engine/out` (not in git):
 
 ```sh
 brew install cmake ninja qtbase qttools qtsvg boost libtorrent-rasterbar
-scripts/build-engine.sh
+scripts/build-engine.sh   # the Homebrew packages can be removed afterwards
+scripts/build-app.sh      # → dist/Поток.app
 ```
 
-После этого пакеты Homebrew можно удалить.
-
-## Запуск из проекта
+For development:
 
 ```sh
-scripts/dev.sh          # пересобрать изменённое и открыть с обычными данными; если менять нечего, просто показать окно
-scripts/dev.sh --test   # то же, но с отдельными данными в dist/test-profile
-swift test              # часть тестов гоняет команды на настоящем движке с временными данными
+scripts/dev.sh            # rebuild what changed and open the app with your usual data
+scripts/dev.sh --test     # the same with separate data in dist/test-profile
+swift test                # some tests talk to the real engine; they are skipped if it isn't built
+scripts/check-strings.sh  # every interface string has an English translation
 ```
 
-То же самое двойным щелчком: ярлык «Запустить Поток» в папке проекта. Создаётся один раз: `scripts/make-launcher.sh`.
+The interface is written in Russian; English is in `Resources/en.lproj`.
 
-Ещё можно открыть `Package.swift` в Xcode и нажать Run: движок возьмётся из `engine/out`.
-Уведомления и открытие magnet-ссылок работают только в копии из `scripts/dev.sh`.
-Две копии с одними данными одновременно не запустятся.
+## Not included
 
-Готовая программа для «Программ»: `scripts/build-app.sh` → `dist/Поток.app`.
+The web interface for other devices (it would open the engine to the network), DynDNS, cookies for sites, SSL torrents
+and manual switching of tracker tiers.
 
-## Обновление движка
+## License
 
-Поменять `VERSION` и `SHA256` в `scripts/build-engine.sh`, удалить `engine/work`, собрать заново.
-Если патч не накладывается, его нужно перенести на новую версию вручную.
-
-## Чего нет
-
-Из возможностей qBittorrent намеренно не перенесены: веб-интерфейс для других устройств и всё, что к нему относится
-(он открыл бы движок наружу), DynDNS и проверка обновлений. Пока нет cookies для сайтов, SSL-торрентов и ручной смены группы трекера.
-
-## Лицензия
-
-«Поток» — GPL-3.0-or-later (см. `LICENSE`).
-
-Правки движка в `engine/patches` — GPL-2.0-or-later с исключением для OpenSSL, как и исходники
-[qBittorrent](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.2/COPYING), к которым они относятся.
+Potok is GPL-3.0-or-later, see [LICENSE](LICENSE). The engine changes in `engine/patches` are GPL-2.0-or-later with the OpenSSL
+exception, like the [qBittorrent](https://github.com/qbittorrent/qBittorrent/blob/release-5.3.2/COPYING) sources they apply to.
+Libraries inside the ready-made app and where to get their sources: [THIRD-PARTY.md](THIRD-PARTY.md).

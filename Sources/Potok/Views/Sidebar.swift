@@ -15,13 +15,13 @@ enum SidebarItem: Hashable {
     var title: String {
         switch self {
         case .filter(let filter): filter.title
-        case .category(let name): name.isEmpty ? "Без категории" : name
-        case .tag(let name): name.isEmpty ? "Без меток" : name
-        case .tracker(let host): host.isEmpty ? "Без трекера" : host
-        case .search: "Поиск"
+        case .category(let name): name.isEmpty ? String(localized: "Без категории") : name
+        case .tag(let name): name.isEmpty ? String(localized: "Без меток") : name
+        case .tracker(let host): host.isEmpty ? String(localized: "Без трекера") : host
+        case .search: String(localized: "Поиск")
         case .rss: "RSS"
-        case .creator: "Создание торрента"
-        case .log: "Журнал"
+        case .creator: String(localized: "Создание торрента")
+        case .log: String(localized: "Журнал")
         }
     }
 
@@ -78,7 +78,7 @@ struct Sidebar: View {
                 }
                 row(.tag(""), "tag.slash")
                 Button("Новая метка…", systemImage: "plus") {
-                    store.sheet = .text(TextPrompt(title: "Новая метка") { tags in
+                    store.sheet = .text(TextPrompt(title: String(localized: "Новая метка")) { tags in
                         store.perform { try await $0.post("torrents/createTags", ["tags": tags]) }
                     })
                 }

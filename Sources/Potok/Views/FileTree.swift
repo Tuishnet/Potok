@@ -46,9 +46,9 @@ struct FileTree<Trailing: View, MenuItems: View>: View {
         }
         var title: String {
             switch self {
-            case .on: "да"
-            case .off: "нет"
-            case .mixed: "частично"
+            case .on: String(localized: "да")
+            case .off: String(localized: "нет")
+            case .mixed: String(localized: "частично")
             }
         }
     }

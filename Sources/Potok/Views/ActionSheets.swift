@@ -44,7 +44,7 @@ struct ActionSheetView: View {
 /// Общий низ окошка: «Отмена» и главное действие.
 struct SheetButtons: View {
     @Environment(\.dismiss) private var dismiss
-    var title = "Готово"
+    var title = String(localized: "Готово")
     var isDisabled = false
     let action: () -> Void
 
@@ -117,8 +117,8 @@ private struct LimitsView: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    SpeedField(title: "Загрузка", bytes: $download)
-                    SpeedField(title: "Отдача", bytes: $upload)
+                    SpeedField(title: String(localized: "Загрузка"), bytes: $download)
+                    SpeedField(title: String(localized: "Отдача"), bytes: $upload)
                 } header: { Text("Скорость") } footer: { Text("0 — без ограничения.") }
                 Section("Когда прекращать раздачу") {
                     Picker("Правило", selection: $kind) {
@@ -215,7 +215,7 @@ struct SpeedField: View {
 struct FolderField: View {
     let title: String
     @Binding var path: String
-    var placeholder = "не задана"
+    var placeholder = String(localized: "не задана")
 
     var body: some View {
         LabeledContent(title) {
@@ -247,7 +247,7 @@ private struct CategoryView: View {
                     TextField("Название", text: $category.name).disabled(!isNew)
                 } footer: { if isNew { Text("Вложенная категория пишется через «/»: Видео/Сериалы.") } }
                 Section {
-                    FolderField(title: "Папка", path: $category.savePath, placeholder: "как в настройках")
+                    FolderField(title: String(localized: "Папка"), path: $category.savePath, placeholder: String(localized: "как в настройках"))
                     Picker("Незаконченные", selection: Binding {
                         category.downloadPath == nil ? 0 : category.downloadPath!.isEmpty ? 1 : 2
                     } set: { choice in
@@ -259,7 +259,7 @@ private struct CategoryView: View {
                     }) {
                         Text("Как в настройках").tag(0)
                         Text("Сразу в папку категории").tag(1)
-                        Text(category.downloadPath.flatMap { $0.isEmpty ? nil : ($0 as NSString).abbreviatingWithTildeInPath } ?? "Другая папка…").tag(2)
+                        Text(category.downloadPath.flatMap { $0.isEmpty ? nil : ($0 as NSString).abbreviatingWithTildeInPath } ?? String(localized: "Другая папка…")).tag(2)
                     }
                 }
             }
@@ -294,23 +294,23 @@ struct StatsView: View {
         VStack(spacing: 0) {
             Form {
                 Section("За всё время") {
-                    row("Скачано", Format.bytes(state.alltimeDl))
-                    row("Отдано", Format.bytes(state.alltimeUl))
-                    row("Рейтинг", state.globalRatio)
+                    row(String(localized: "Скачано"), Format.bytes(state.alltimeDl))
+                    row(String(localized: "Отдано"), Format.bytes(state.alltimeUl))
+                    row(String(localized: "Рейтинг"), state.globalRatio)
                 }
                 Section("С запуска") {
-                    row("Скачано", Format.bytes(state.dlInfoData))
-                    row("Отдано", Format.bytes(state.upInfoData))
-                    row("Потеряно", Format.bytes(state.totalWastedSession))
-                    row("Подключено участников", "\(state.totalPeerConnections)")
-                    row("Узлов DHT", "\(state.dhtNodes)")
+                    row(String(localized: "Скачано"), Format.bytes(state.dlInfoData))
+                    row(String(localized: "Отдано"), Format.bytes(state.upInfoData))
+                    row(String(localized: "Потеряно"), Format.bytes(state.totalWastedSession))
+                    row(String(localized: "Подключено участников"), "\(state.totalPeerConnections)")
+                    row(String(localized: "Узлов DHT"), "\(state.dhtNodes)")
                 }
                 Section("Диск и память") {
-                    row("Свободно на диске", Format.bytes(state.freeSpaceOnDisk))
-                    row("Память под буферы", Format.bytes(state.totalBuffersSize))
-                    row("Заданий в очереди", "\(state.queuedIoJobs)")
-                    row("Ждёт записи", Format.bytes(state.totalQueuedSize))
-                    row("Среднее ожидание", "\(state.averageTimeQueue) мс")
+                    row(String(localized: "Свободно на диске"), Format.bytes(state.freeSpaceOnDisk))
+                    row(String(localized: "Память под буферы"), Format.bytes(state.totalBuffersSize))
+                    row(String(localized: "Заданий в очереди"), "\(state.queuedIoJobs)")
+                    row(String(localized: "Ждёт записи"), Format.bytes(state.totalQueuedSize))
+                    row(String(localized: "Среднее ожидание"), String(localized: "\(state.averageTimeQueue) мс"))
                 }
                 if !state.lastExternalAddressV4.isEmpty || !state.lastExternalAddressV6.isEmpty {
                     Section("Внешний адрес") {

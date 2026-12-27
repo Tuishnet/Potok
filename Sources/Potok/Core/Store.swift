@@ -24,6 +24,7 @@ final class Store {
     let engine: Engine
     let search = SearchModel()
     let rss = RSSModel()
+    let updates = Updates()
     private let notifier = Notifier()
 
     private(set) var torrents: [Torrent] = []
@@ -35,6 +36,15 @@ final class Store {
     var slowMode: Bool { transfer.useAltSpeedLimits }
 
     var selection: Set<String> = []
+    /// Раздачи, которые ждут просмотра, и номер видео в каждой.
+    var watching: [String: Int] = [:]
+    /// Переживает перезапуск: иначе отложенные файлы так и остались бы нескачанными.
+    @ObservationIgnored var setAside: [String: Watch.SetAside] = Store.loadSetAside() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(setAside), forKey: "watch.setAside") }
+    }
+    private static func loadSetAside() -> [String: Watch.SetAside] {
+        UserDefaults.standard.data(forKey: "watch.setAside").flatMap { try? JSONDecoder().decode([String: Watch.SetAside].self, from: $0) } ?? [:]
+    }
     var addRequest: AddRequest?
     var sheet: ActionSheet?
     var errorMessage: String?
@@ -67,8 +77,20 @@ final class Store {
             await engine.start()
             while !Task.isCancelled {
                 await refresh()
+                if engine.api != nil, updates.isDue, Date.now > nextUpdateCheck { checkUpdates() }
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+
+    /// После неудачи (нет сети) пробуем снова не раньше чем через час.
+    @ObservationIgnored private var nextUpdateCheck = Date.distantPast
+
+    func checkUpdates() {
+        nextUpdateCheck = .now + 3600
+        Task {
+            guard let version = try? await engine.api?.version() else { return }
+            for release in await updates.check(engineVersion: version) { notifier.released(release) }
         }
     }
 
@@ -92,7 +114,7 @@ final class Store {
             let newTransfer = overview.serverState
 
             if isLoaded {
-                let done = Self.finished(old: torrents, new: newList)
+                let done = Self.finished(old: torrents, new: newList).filter { setAside[$0.hash] == nil }
                 done.forEach(notifier.finished)
                 if !done.isEmpty, newList.allSatisfy({ $0.isComplete || $0.phase.isStopped }) { allFinished() }
             }
@@ -100,6 +122,7 @@ final class Store {
             if transfer != newTransfer { transfer = newTransfer }
             if categories != overview.categories { categories = overview.categories }
             if tags != overview.tags { tags = overview.tags }
+            if !setAside.isEmpty { await restoreSetAside(api) }
             isLoaded = true
             selection.formIntersection(newList.map(\.hash))
             sampleID += 1
@@ -123,7 +146,7 @@ final class Store {
         let wanted = UserDefaults.standard.bool(forKey: SettingsKey.preventSleep)
             && torrents.contains { $0.phase == .downloading }
         if wanted, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "Идёт загрузка")
+            activity = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: String(localized: "Идёт загрузка"))
         } else if !wanted, let current = activity {
             ProcessInfo.processInfo.endActivity(current)
             activity = nil
@@ -153,7 +176,7 @@ final class Store {
     func perform(_ action: @escaping (API) async throws -> Void) {
         Task {
             guard let api = engine.api else {
-                errorMessage = "Движок ещё не запущен."
+                errorMessage = String(localized: "Движок ещё не запущен.")
                 return
             }
             do {
@@ -184,13 +207,39 @@ final class Store {
         if !torrent.contentPath.isEmpty, FileManager.default.fileExists(atPath: content.path) {
             NSWorkspace.shared.activateFileViewerSelecting([content])
         } else if !NSWorkspace.shared.open(URL(filePath: torrent.currentFolder)) {
-            errorMessage = "Папки пока нет: загрузка ещё не началась."
+            errorMessage = String(localized: "Папки пока нет: загрузка ещё не началась.")
         }
     }
 
     // MARK: Добавление
 
+    /// Ссылки `potok://pause` и другие: для «Команд», Siri и скриптов.
+    enum Action: String {
+        case pause, resume, limit, unlimit
+
+        init?(_ url: URL) {
+            guard url.scheme?.lowercased() == "potok", let name = url.host()?.lowercased() else { return nil }
+            self.init(rawValue: name)
+        }
+    }
+
+    private func run(_ action: Action) {
+        Task {
+            // ссылка могла сама запустить приложение, тогда движок ещё поднимается
+            for _ in 0..<100 where engine.api == nil { try? await Task.sleep(for: .milliseconds(200)) }
+            perform { api in
+                switch action {
+                case .pause: try await api.stop(["all"])
+                case .resume: try await api.start(["all"])
+                case .limit: try await api.setSlowMode(true)
+                case .unlimit: try await api.setSlowMode(false)
+                }
+            }
+        }
+    }
+
     func open(_ urls: [URL]) {
+        urls.compactMap(Action.init).forEach(run)
         let requests: [AddRequest] = urls.compactMap { url in
             if url.isFileURL {
                 return url.pathExtension.lowercased() == "torrent" ? AddRequest(source: .file(url)) : nil
@@ -232,9 +281,9 @@ nonisolated enum FinishAction: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .nothing: "Ничего не делать"
-        case .quit: "Закрыть «Поток»"
-        case .sleep: "Усыпить Mac"
+        case .nothing: String(localized: "Ничего не делать")
+        case .quit: String(localized: "Закрыть «Поток»")
+        case .sleep: String(localized: "Усыпить Mac")
         }
     }
 }
@@ -243,4 +292,5 @@ nonisolated enum SettingsKey {
     static let preventSleep = "preventSleep"
     static let menuBarSpeed = "menuBarSpeed"
     static let sort = "sort"
+    static let checkUpdates = "updates.enabled"
 }

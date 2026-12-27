@@ -64,7 +64,7 @@ final class Engine {
         isStopping = false
         do {
             guard try lockProfile() else {
-                status = .failed("«Поток» уже запущен в другом окне. Закрой его и попробуй снова.")
+                status = .failed(String(localized: "«Поток» уже запущен в другом окне. Закрой его и попробуй снова."))
                 return
             }
             await stopOrphan()
@@ -98,9 +98,9 @@ final class Engine {
             }
             isStopping = true
             process.terminate()
-            status = .failed("Движок не отвечает.")
+            status = .failed(String(localized: "Движок не отвечает."))
         } catch {
-            status = .failed("Не удалось запустить движок: \(error.localizedDescription)")
+            status = .failed(String(localized: "Не удалось запустить движок: \(error.localizedDescription)"))
         }
     }
 
@@ -147,7 +147,7 @@ final class Engine {
 
         recentCrashes = recentCrashes.filter { $0.timeIntervalSinceNow > -60 } + [.now]
         if recentCrashes.count >= 3 {
-            status = .failed("Движок несколько раз подряд завершился с ошибкой.")
+            status = .failed(String(localized: "Движок несколько раз подряд завершился с ошибкой."))
             return
         }
         status = .stopped
@@ -185,7 +185,7 @@ final class Engine {
         ini.set(section: "WebUI", key: "LocalHostAuth", value: "true")
         ini.set(section: "WebUI", key: "UseUPnP", value: "false")
         // начальные значения, дальше их меняет пользователь
-        ini.setDefault(section: "Preferences", key: "General\\Locale", value: "ru")
+        ini.setDefault(section: "Preferences", key: "General\\Locale", value: Format.isEnglish ? "en" : "ru")
         for (name, value) in [
             ("Port", "\(listenPort)"),
             ("DefaultSavePath", downloads),

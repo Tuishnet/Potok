@@ -95,11 +95,11 @@ struct AddSheet: View {
                 .foregroundStyle(.tint)
                 .symbolRenderingMode(.hierarchical)
             VStack(alignment: .leading, spacing: 2) {
-                Text(metadata?.info?.name ?? "Новая раздача").font(.title3.weight(.semibold)).lineLimit(2)
+                Text(metadata?.info?.name ?? String(localized: "Новая раздача")).font(.title3.weight(.semibold)).lineLimit(2)
                 if let info = metadata?.info {
                     Text(selected.count == info.files.count
                         ? Format.bytes(info.length)
-                        : "\(Format.bytes(selectedSize)) из \(Format.bytes(info.length))")
+                        : String(localized: "\(Format.bytes(selectedSize)) из \(Format.bytes(info.length))"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -130,7 +130,7 @@ struct AddSheet: View {
                 Spacer()
                 Button("Другая папка…") {
                     Task {
-                        if let url = await Panels.open(folders: true, message: "Куда сохранять скачанное?", button: "Сохранять сюда") { folder = url.path }
+                        if let url = await Panels.open(folders: true, message: String(localized: "Куда сохранять скачанное?"), button: String(localized: "Сохранять сюда")) { folder = url.path }
                     }
                 }
             }
@@ -214,7 +214,7 @@ struct AddSheet: View {
             try? await Task.sleep(for: .milliseconds(200))
             if Task.isCancelled { return nil }
         }
-        error = "Движок не отвечает."
+        error = String(localized: "Движок не отвечает.")
         return nil
     }
 
@@ -234,7 +234,7 @@ struct AddSheet: View {
     private func pickFile() {
         Task {
             let type = UTType(filenameExtension: "torrent") ?? .data
-            if let url = await Panels.open(files: true, types: [type], message: "Выбери файл .torrent") { picked = url }
+            if let url = await Panels.open(files: true, types: [type], message: String(localized: "Выбери файл .torrent")) { picked = url }
         }
     }
 

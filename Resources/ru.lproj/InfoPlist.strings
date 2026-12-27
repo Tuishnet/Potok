@@ -1,0 +1,4 @@
+CFBundleDisplayName = "Поток";
+CFBundleName = "Поток";
+NSHumanReadableCopyright = "Движок — qBittorrent 5.3.2 (GPL). Сделано вместе с Claude.";
+"Torrent file" = "Торрент-файл";

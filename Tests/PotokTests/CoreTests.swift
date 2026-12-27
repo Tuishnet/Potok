@@ -156,3 +156,58 @@ private func torrent(_ hash: String = "a", name: String = "x", state: String, pr
         }
     }
 }
+
+@Suite struct UpdateTests {
+    @Test(arguments: [("release-5.3.3", "v5.3.2", true), ("release-5.3.2", "v5.3.2", false), ("release-5.10.0", "v5.9.9", true),
+                      ("v0.2", "0.2.0", false), ("v0.1.9", "0.2.0", false), ("5.4", "5.3.9", true)])
+    func compares(new: String, old: String, newer: Bool) { #expect(Updates.isNewer(new, than: old) == newer) }
+}
+
+@Suite struct WatchTests {
+    @Test func startsWhenBeginningAndEndAreReady() {
+        // 100 частей по 1 МБ: нужны первые 20 и последняя
+        var states = Array(repeating: 0, count: 110)
+        #expect(!Watch.isReady(states: states, range: 5...104, pieceSize: 1_000_000))
+        for index in 5..<25 { states[index] = 2 }
+        #expect(!Watch.isReady(states: states, range: 5...104, pieceSize: 1_000_000))
+        states[104] = 2
+        #expect(Watch.isReady(states: states, range: 5...104, pieceSize: 1_000_000))
+        states[24] = 1
+        #expect(!Watch.isReady(states: states, range: 5...104, pieceSize: 1_000_000))
+    }
+
+    @Test func smallFileNeedsAllPieces() {
+        #expect(Watch.isReady(states: [2, 2], range: 0...1, pieceSize: 1_000_000))
+        #expect(!Watch.isReady(states: [2, 0, 2], range: 0...2, pieceSize: 1_000_000))
+        #expect(!Watch.isReady(states: [], range: 0...1, pieceSize: 1_000_000))
+    }
+
+    @Test func setsOtherFilesAsideAndRemembersTheirPriority() {
+        func file(_ index: Int, _ priority: Int, _ progress: Double = 0) -> TorrentFile {
+            TorrentFile(index: index, name: "\(index).mkv", size: 1, progress: progress, priority: priority, pieceRange: nil)
+        }
+        // 1 — смотрим, 3 — уже скачан, 4 — отключил сам пользователь
+        let first = Watch.setAside([file(0, 1), file(1, 1), file(2, 6), file(3, 1, 1), file(4, 0)], for: file(1, 1), earlier: nil)
+        #expect(first.files == [0: 1, 2: 6])
+        // передумали и смотрим 2: прежние приоритеты не теряются
+        let second = Watch.setAside([file(0, 0), file(1, 1), file(2, 0), file(4, 0)], for: file(2, 0), earlier: first)
+        #expect(second.files == [0: 1, 1: 1])
+    }
+
+    @Test func picksBiggestVideo() {
+        let files = [("a/sample.mkv", 10), ("a/Film.MKV", 900), ("a/big.iso", 5000)].enumerated().map {
+            TorrentFile(index: $0.offset, name: $0.element.0, size: Int64($0.element.1), progress: 0, priority: 1, pieceRange: [0, 1])
+        }
+        #expect(Watch.main(files)?.index == 1)
+        #expect(Watch.main([files[2]]) == nil)
+    }
+}
+
+@Suite struct ActionLinkTests {
+    @Test func readsOnlyKnownActions() throws {
+        #expect(Store.Action(try #require(URL(string: "potok://pause"))) == .pause)
+        #expect(Store.Action(try #require(URL(string: "POTOK://Unlimit"))) == .unlimit)
+        #expect(Store.Action(try #require(URL(string: "potok://delete"))) == nil)
+        #expect(Store.Action(try #require(URL(string: "https://pause"))) == nil)
+    }
+}

@@ -93,16 +93,16 @@ nonisolated enum Phase: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .downloading: "Загружается"
-        case .metadata: "Получает сведения"
-        case .seeding: "Раздаётся"
-        case .paused: "На паузе"
-        case .finished: "Готово"
-        case .waiting: "Ждёт источников"
-        case .checking: "Проверяется"
-        case .moving: "Перемещается"
-        case .missing: "Файлы не найдены"
-        case .error: "Ошибка"
+        case .downloading: String(localized: "Загружается")
+        case .metadata: String(localized: "Получает сведения")
+        case .seeding: String(localized: "Раздаётся")
+        case .paused: String(localized: "На паузе")
+        case .finished: String(localized: "Готово")
+        case .waiting: String(localized: "Ждёт источников")
+        case .checking: String(localized: "Проверяется")
+        case .moving: String(localized: "Перемещается")
+        case .missing: String(localized: "Файлы не найдены")
+        case .error: String(localized: "Ошибка")
         }
     }
 
@@ -117,15 +117,15 @@ nonisolated enum Filter: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "Все"
-        case .downloading: "Загружаются"
-        case .seeding: "Раздаются"
-        case .active: "Активные"
-        case .waiting: "Ждут источников"
-        case .checking: "Проверяются"
-        case .paused: "На паузе"
-        case .completed: "Завершённые"
-        case .problems: "С ошибками"
+        case .all: String(localized: "Все")
+        case .downloading: String(localized: "Загружаются")
+        case .seeding: String(localized: "Раздаются")
+        case .active: String(localized: "Активные")
+        case .waiting: String(localized: "Ждут источников")
+        case .checking: String(localized: "Проверяются")
+        case .paused: String(localized: "На паузе")
+        case .completed: String(localized: "Завершённые")
+        case .problems: String(localized: "С ошибками")
         }
     }
 
@@ -165,12 +165,12 @@ nonisolated enum SortOrder: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .added: "По дате добавления"
-        case .name: "По названию"
-        case .progress: "По прогрессу"
-        case .size: "По размеру"
-        case .speed: "По скорости"
-        case .queue: "По очереди"
+        case .added: String(localized: "По дате добавления")
+        case .name: String(localized: "По названию")
+        case .progress: String(localized: "По прогрессу")
+        case .size: String(localized: "По размеру")
+        case .speed: String(localized: "По скорости")
+        case .queue: String(localized: "По очереди")
         }
     }
 
@@ -289,6 +289,8 @@ nonisolated struct TorrentFile: Decodable, Equatable, Sendable {
     let size: Int64
     let progress: Double
     let priority: Int
+    /// Первая и последняя части, в которых лежит файл.
+    let pieceRange: [Int]?
 }
 
 nonisolated struct Tracker: Decodable, Equatable, Identifiable, Sendable {

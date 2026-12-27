@@ -1,0 +1,4 @@
+CFBundleDisplayName = "Potok";
+CFBundleName = "Potok";
+NSHumanReadableCopyright = "Engine: qBittorrent 5.3.2 (GPL). Made with Claude.";
+"Torrent file" = "Torrent file";

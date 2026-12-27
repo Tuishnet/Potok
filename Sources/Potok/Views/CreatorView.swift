@@ -18,7 +18,7 @@ struct CreatorView: View {
         Form {
             Section {
                 LabeledContent("Файл или папка") {
-                    Text(source.isEmpty ? "не выбрано" : (source as NSString).abbreviatingWithTildeInPath)
+                    Text(source.isEmpty ? String(localized: "не выбрано") : (source as NSString).abbreviatingWithTildeInPath)
                         .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Button("Выбрать…") { Task { if let url = await Panels.open(folders: true, files: true) { source = url.path } } }
                 }
@@ -33,8 +33,8 @@ struct CreatorView: View {
                 }
             }
             Section {
-                editor("Трекеры", $trackers)
-                editor("Веб-источники", $webSeeds)
+                editor(String(localized: "Трекеры"), $trackers)
+                editor(String(localized: "Веб-источники"), $webSeeds)
             } footer: { Text("По одному адресу на строку. Пустая строка между трекерами отделяет запасную группу.") }
             Section {
                 TextField("Комментарий", text: $comment)

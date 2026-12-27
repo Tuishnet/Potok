@@ -76,13 +76,13 @@ struct MainView: View {
 
     private var deleteTitle: String {
         if deleting.count == 1, let name = store.torrents.first(where: { deleting.contains($0.hash) })?.name {
-            return "Удалить «\(name)»?"
+            return String(localized: "Удалить «\(name)»?")
         }
-        return "Удалить раздачи (\(deleting.count))?"
+        return String(localized: "Удалить раздачи (\(deleting.count))?")
     }
 
     private var subtitle: String {
-        if store.transfer.sessionState { return "Всё приостановлено" }
+        if store.transfer.sessionState { return String(localized: "Всё приостановлено") }
         return "↓ \(Format.speed(store.transfer.dlInfoSpeed))   ↑ \(Format.speed(store.transfer.upInfoSpeed))"
     }
 
@@ -238,9 +238,9 @@ struct SpeedCard: View {
 
     private var connection: (String, Color, String) {
         switch store.transfer.connectionStatus {
-        case "connected": ("Подключено", .green, "Другие участники могут подключаться к тебе.")
-        case "firewalled": ("Только исходящие", .orange, "Качать можно, но сами участники к тебе пока не подключались. Возможно, закрыт порт.")
-        default: ("Нет соединения", .secondary, "Движок не принимает соединения.")
+        case "connected": (String(localized: "Подключено"), .green, String(localized: "Другие участники могут подключаться к тебе."))
+        case "firewalled": (String(localized: "Только исходящие"), .orange, String(localized: "Качать можно, но сами участники к тебе пока не подключались. Возможно, закрыт порт."))
+        default: (String(localized: "Нет соединения"), .secondary, String(localized: "Движок не принимает соединения."))
         }
     }
 }

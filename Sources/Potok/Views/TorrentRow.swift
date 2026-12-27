@@ -28,6 +28,7 @@ extension Phase {
 }
 
 struct TorrentRow: View {
+    @Environment(Store.self) private var store
     let torrent: Torrent
 
     var body: some View {
@@ -56,6 +57,8 @@ struct TorrentRow: View {
             .frame(width: 96, alignment: .trailing)
         }
         .padding(.vertical, 6)
+        // иначе разделитель начинается от подписи скорости справа
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 48 }
         .accessibilityElement(children: .combine)
     }
 
@@ -70,12 +73,13 @@ struct TorrentRow: View {
     private var details: String {
         var parts = [torrent.phase.title]
         if !torrent.hasMetadata { return parts[0] }
-        if torrent.priority > 0, !torrent.isComplete { parts[0] += " (№\(torrent.priority))" }
+        if store.watching[torrent.hash] != nil { parts[0] = String(localized: "Скоро можно смотреть") }
+        if torrent.priority > 0, !torrent.isComplete { parts[0] += " (\(Format.isEnglish ? "#" : "№")\(torrent.priority))" }
         if torrent.isComplete {
-            parts += [Format.bytes(torrent.size), "рейтинг \(Format.ratio(torrent.ratio))"]
+            parts += [Format.bytes(torrent.size), String(localized: "рейтинг \(Format.ratio(torrent.ratio))")]
         } else {
-            parts += ["\(Format.bytes(torrent.completed)) из \(Format.bytes(torrent.size))", Format.percent(torrent.progress)]
-            if torrent.phase == .downloading, let eta = Format.eta(torrent.eta) { parts.append("ещё \(eta)") }
+            parts += [String(localized: "\(Format.bytes(torrent.completed)) из \(Format.bytes(torrent.size))"), Format.percent(torrent.progress)]
+            if torrent.phase == .downloading, let eta = Format.eta(torrent.eta) { parts.append(String(localized: "ещё \(eta)")) }
         }
         if !torrent.category.isEmpty { parts.append(torrent.category) }
         parts += torrent.tagList.map { "#" + $0 }
@@ -106,6 +110,22 @@ struct StatusRing: View {
     }
 }
 
+/// Для раздачи целиком: видео выбирается само.
+struct WatchButton: View {
+    @Environment(Store.self) private var store
+    let torrent: Torrent
+
+    var body: some View {
+        if store.watching[torrent.hash] != nil {
+            Button("Не ждать просмотра", systemImage: "xmark.circle") { store.stopWatching(torrent.hash) }
+        } else {
+            Button("Смотреть", systemImage: "play.rectangle") { store.watch(torrent) }
+                .disabled(!torrent.hasMetadata)
+                .help("Скачать видео по порядку и открыть, как только будет готово начало")
+        }
+    }
+}
+
 struct TorrentMenu: View {
     @Environment(Store.self) private var store
     let hashes: Set<String>
@@ -121,12 +141,13 @@ struct TorrentMenu: View {
         if torrents.contains(where: { !$0.phase.isStopped }) {
             Button("Пауза", systemImage: "pause") { store.pause(hashes) }
         }
-        flag("Качать без очереди и лимитов", "forward", torrents, \.forceStart, "setForceStart")
+        flag(String(localized: "Качать без очереди и лимитов"), "forward", torrents, \.forceStart, "setForceStart")
         Divider()
         if let only {
+            WatchButton(torrent: only)
             Button("Показать в Finder", systemImage: "folder") { store.reveal(only) }
             Button("Переименовать…", systemImage: "pencil") {
-                store.sheet = .text(TextPrompt(title: "Название раздачи", hint: "Файлы на диске не переименуются.", text: only.name) { name in
+                store.sheet = .text(TextPrompt(title: String(localized: "Название раздачи"), hint: String(localized: "Файлы на диске не переименуются."), text: only.name) { name in
                     store.perform { try await $0.post("torrents/rename", ["hash": only.hash, "name": name]) }
                 })
             }
@@ -148,7 +169,7 @@ struct TorrentMenu: View {
         }
         Menu("Метки", systemImage: "tag") {
             Button("Новая…") {
-                store.sheet = .text(TextPrompt(title: "Новая метка", hint: "Несколько меток можно перечислить через запятую.") { tags in
+                store.sheet = .text(TextPrompt(title: String(localized: "Новая метка"), hint: String(localized: "Несколько меток можно перечислить через запятую.")) { tags in
                     store.command("addTags", hashes, ["tags": tags])
                 })
             }
@@ -172,15 +193,15 @@ struct TorrentMenu: View {
         }
         Divider()
         Menu("Ещё", systemImage: "ellipsis.circle") {
-            toggle("Качать по порядку", torrents, \.seqDl, "toggleSequentialDownload")
-            toggle("Сначала первая и последняя части", torrents, \.fLPiecePrio, "toggleFirstLastPiecePrio")
-            flag("Супер-раздача", nil, torrents, \.superSeeding, "setSuperSeeding")
-            flag("Папка по категории", nil, torrents, \.autoTmm, "setAutoManagement", parameter: "enable")
+            toggle(String(localized: "Качать по порядку"), torrents, \.seqDl, "toggleSequentialDownload")
+            toggle(String(localized: "Сначала первая и последняя части"), torrents, \.fLPiecePrio, "toggleFirstLastPiecePrio")
+            flag(String(localized: "Супер-раздача"), nil, torrents, \.superSeeding, "setSuperSeeding")
+            flag(String(localized: "Папка по категории"), nil, torrents, \.autoTmm, "setAutoManagement", parameter: "enable")
             Divider()
             Button("Перепроверить файлы") { store.command("recheck", hashes) }
             Button("Обновить источники") { store.command("reannounce", hashes) }
             Button("Комментарий…") {
-                store.sheet = .text(TextPrompt(title: "Комментарий", text: only?.comment ?? "", isMultiline: true, allowsEmpty: true) { text in
+                store.sheet = .text(TextPrompt(title: String(localized: "Комментарий"), text: only?.comment ?? "", isMultiline: true, allowsEmpty: true) { text in
                     store.command("setComment", hashes, ["comment": text])
                 })
             }
@@ -189,12 +210,12 @@ struct TorrentMenu: View {
             }
         }
         Menu("Скопировать", systemImage: "doc.on.doc") {
-            copy("Magnet-ссылку", torrents, \.magnetUri)
-            copy("Название", torrents, \.name)
-            copy("Путь к файлам", torrents, \.contentPath)
-            copy("Хеш v1", torrents, \.infohashV1)
-            copy("Хеш v2", torrents, \.infohashV2)
-            copy("Комментарий", torrents, \.comment)
+            copy(String(localized: "Magnet-ссылку"), torrents, \.magnetUri)
+            copy(String(localized: "Название"), torrents, \.name)
+            copy(String(localized: "Путь к файлам"), torrents, \.contentPath)
+            copy(String(localized: "Хеш v1"), torrents, \.infohashV1)
+            copy(String(localized: "Хеш v2"), torrents, \.infohashV2)
+            copy(String(localized: "Комментарий"), torrents, \.comment)
         }
         Divider()
         Button("Удалить…", systemImage: "trash", role: .destructive, action: onDelete)

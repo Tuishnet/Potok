@@ -200,7 +200,7 @@ struct SearchView: View {
     private func download(_ ids: Set<String>) {
         let hits = chosen(ids).filter { Store.isLink($0.fileUrl) }
         guard !hits.isEmpty else {
-            store.errorMessage = "Плагин отдал ссылку, которую нельзя открыть."
+            store.errorMessage = String(localized: "Плагин отдал ссылку, которую нельзя открыть.")
             return
         }
         store.enqueue(hits.map { hit in

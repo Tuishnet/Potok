@@ -5,7 +5,7 @@ nonisolated struct APIError: LocalizedError {
     let message: String
     var errorDescription: String? {
         if !message.isEmpty { return message }
-        return status == 409 ? "Такой торрент уже есть в списке или его нельзя добавить." : "Движок ответил ошибкой \(status)."
+        return status == 409 ? String(localized: "Такой торрент уже есть в списке или его нельзя добавить.") : String(localized: "Движок ответил ошибкой \(status).")
     }
 }
 
@@ -66,7 +66,7 @@ nonisolated final class API: Sendable {
 
     func parse(torrentFile data: Data) async throws -> Metadata {
         let list: [Metadata] = try decode(await upload("torrents/parseMetadata", data, name: "file.torrent"))
-        guard let first = list.first else { throw APIError(status: 0, message: "Это не похоже на торрент-файл.") }
+        guard let first = list.first else { throw APIError(status: 0, message: String(localized: "Это не похоже на торрент-файл.")) }
         return first
     }
 
