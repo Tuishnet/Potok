@@ -47,12 +47,13 @@ struct InspectorView: View {
 }
 
 extension View {
-    /// Повторяет загрузку, пока вид на экране.
+    /// Повторяет загрузку, пока вид на экране. Пока окно скрыто, пропускает; первый раз грузит всегда.
     func poll(every seconds: Double, _ action: @escaping () async -> Void) -> some View {
         task {
+            await action()
             while !Task.isCancelled {
-                await action()
                 try? await Task.sleep(for: .seconds(seconds))
+                if !Task.isCancelled, Store.isOnScreen { await action() }
             }
         }
     }
@@ -79,7 +80,7 @@ private struct InfoPage: View {
         Form {
             Section {
                 VStack(spacing: 10) {
-                    StatusRing(phase: torrent.phase, progress: torrent.progress).scaleEffect(1.7).padding(16)
+                    StatusRing(phase: torrent.phase, progress: torrent.progress, isAnimated: false).scaleEffect(1.7).padding(16)
                     Text(verbatim: torrent.name).font(.headline).multilineTextAlignment(.center).textSelection(.enabled)
                     Text(torrent.phase.title).foregroundStyle(torrent.phase.color)
                     if !pieces.isEmpty { PieceBar(states: pieces).frame(height: 10).padding(.top, 4) }
@@ -137,6 +138,16 @@ private struct InfoPage: View {
     }
 
     private func row(_ title: String, _ value: String) -> some View {
+        InfoRow(title: title, value: value)
+    }
+}
+
+/// Отдельный вид: строки, где ничего не поменялось, SwiftUI не пересчитывает.
+private struct InfoRow: View {
+    let title: String
+    let value: String
+
+    var body: some View {
         // verbatim: название и описание приходят из чужого торрента, разметка не нужна
         LabeledContent(title) { Text(verbatim: value).monospacedDigit().textSelection(.enabled) }
     }

@@ -158,6 +158,30 @@ nonisolated enum Filter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Числа для боковой панели: считаются один раз на опрос, а не отдельно в каждой строке.
+nonisolated struct ListCounts: Equatable, Sendable {
+    private(set) var filters: [Filter: Int] = [:]
+    /// Вложенные входят и в родителя: «Видео/Сериалы» считается и в «Видео». Пустое имя — без категории.
+    private(set) var categories: [String: Int] = [:]
+    private(set) var tags: [String: Int] = [:]
+    private(set) var trackers: [String: Int] = [:]
+
+    init(_ torrents: [Torrent] = []) {
+        for torrent in torrents {
+            for filter in Filter.allCases where filter.matches(torrent) { filters[filter, default: 0] += 1 }
+            var category = torrent.category
+            categories[category, default: 0] += 1
+            while let slash = category.lastIndex(of: "/"), slash > category.startIndex {
+                category = String(category[..<slash])
+                categories[category, default: 0] += 1
+            }
+            let list = torrent.tagList
+            for tag in list.isEmpty ? [""] : list { tags[tag, default: 0] += 1 }
+            trackers[torrent.trackerHost, default: 0] += 1
+        }
+    }
+}
+
 nonisolated enum SortOrder: String, CaseIterable, Identifiable, Sendable {
     case added, name, progress, size, speed, queue
 

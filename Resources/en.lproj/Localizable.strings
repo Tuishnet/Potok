@@ -383,7 +383,7 @@
 "Переносить файлы, когда меняется" = "Move files when this changes";
 "Перепроверить файлы" = "Recheck Files";
 "Перепроверять раздачу после загрузки" = "Recheck a torrent after downloading";
-"Перетащи сюда .torrent или добавь magnet-ссылку." = "Drag a .torrent here or add a magnet link.";
+"Перетащи сюда .torrent\nили добавь magnet-ссылку." = "Drag a .torrent here\nor add a magnet link.";
 "Письмо о завершении" = "Email on Completion";
 "Плагин отдал ссылку, которую нельзя открыть." = "The plugin returned a link that cannot be opened.";
 "Плагин — это программа на Python, она выполняется на твоём Mac. Ставь только те, которым доверяешь." = "A plugin is a Python program that runs on your Mac. Install only the ones you trust.";

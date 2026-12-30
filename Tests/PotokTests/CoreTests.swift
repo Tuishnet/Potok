@@ -3,7 +3,11 @@ import Testing
 @testable import Potok
 
 private func torrent(_ hash: String = "a", name: String = "x", state: String, progress: Double) -> Torrent {
-    let json = """
+    try! API.decoder.decode(Torrent.self, from: Data(torrentJSON(hash, name: name, state: state, progress: progress).utf8))
+}
+
+private func torrentJSON(_ hash: String, name: String = "x", state: String, progress: Double = 0.5) -> String {
+    """
     {"hash":"\(hash)","name":"\(name)","size":100,"progress":\(progress),"dlspeed":0,"upspeed":0,"num_seeds":1,"num_leechs":0,
     "num_complete":1,"num_incomplete":0,"ratio":0.5,"eta":8640000,"state":"\(state)","seq_dl":false,"force_start":false,
     "save_path":"/tmp","content_path":"/tmp/x","added_on":1,"completion_on":-1,"downloaded":0,"uploaded":0,"amount_left":0,
@@ -14,7 +18,6 @@ private func torrent(_ hash: String = "a", name: String = "x", state: String, pr
     "last_activity":0,"seen_complete":0,"reannounce":0,"total_size":100,"total_wasted":0,"connections_count":0,"connections_limit":1,
     "popularity":0,"infohash_v1":"","infohash_v2":"","created_by":"","creation_date":0,"private":null,"pieces_num":1,"piece_size":1,"pieces_have":0}
     """
-    return try! API.decoder.decode(Torrent.self, from: Data(json.utf8))
 }
 
 @Suite struct IniTests {
@@ -110,6 +113,23 @@ private func torrent(_ hash: String = "a", name: String = "x", state: String, pr
         #expect(SidebarItem.category("").matches(item))
         #expect(!SidebarItem.category("Видео").matches(item))
         #expect(SidebarItem.tracker("t.example").matches(item))
+    }
+
+    /// Числа в боковой панели должны совпадать с тем, что покажет список.
+    @Test func countsMatchLists() throws {
+        let list = try ["", "Видео", "Видео/Сериалы", "Видео/Сериалы/Новые", "Видеокурсы"].enumerated().map { index, category in
+            var json = try JSONDecoder().decode(JSONValue.self, from: Data(torrentJSON("\(index)", state: index == 0 ? "stoppedDL" : "downloading").utf8))
+            json["category"] = .string(category)
+            json["tags"] = .string(index == 1 ? "" : "a, b")
+            return try API.decoder.decode(Torrent.self, from: JSONEncoder().encode(json))
+        }
+        let counts = ListCounts(list)
+        for filter in Filter.allCases { #expect(counts.filters[filter] ?? 0 == list.count(where: filter.matches), "\(filter)") }
+        for name in ["", "Видео", "Видео/Сериалы", "Видео/Сериалы/Новые", "Видеокурсы", "Нет"] {
+            #expect(counts.categories[name] ?? 0 == list.count(where: SidebarItem.category(name).matches), "\(name)")
+        }
+        for name in ["", "a", "b"] { #expect(counts.tags[name] ?? 0 == list.count(where: SidebarItem.tag(name).matches), "\(name)") }
+        #expect(counts.trackers == ["t.example": 5])
     }
 
     @Test func articleTextHasNoMarkup() {

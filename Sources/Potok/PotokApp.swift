@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct PotokApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @AppStorage(SettingsKey.menuBarSpeed) private var menuBarSpeed = true
 
     var body: some Scene {
         let store = delegate.store
@@ -17,15 +16,25 @@ struct PotokApp: App {
         MenuBarExtra {
             MenuBarView().environment(store)
         } label: {
-            Image(systemName: store.slowMode ? "tortoise.fill" : "arrow.down.circle")
-            if menuBarSpeed, store.transfer.dlInfoSpeed > 0 {
-                Text(Format.speed(store.transfer.dlInfoSpeed))
-            }
+            MenuBarLabel(store: store)
         }
         .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView().environment(store)
+        }
+    }
+}
+
+/// Отдельный вид, чтобы скорость обновляла только значок, а не все окна и меню приложения.
+private struct MenuBarLabel: View {
+    let store: Store
+    @AppStorage(SettingsKey.menuBarSpeed) private var menuBarSpeed = true
+
+    var body: some View {
+        Image(systemName: store.slowMode ? "tortoise.fill" : "arrow.down.circle")
+        if menuBarSpeed, store.transfer.dlInfoSpeed > 0 {
+            Text(Format.speed(store.transfer.dlInfoSpeed))
         }
     }
 }
@@ -92,8 +101,8 @@ struct AppCommands: Commands {
             Button("Продолжить все") { store.startAll() }.keyboardShortcut("r", modifiers: [.command, .option])
             Button("Остановить все") { store.pauseAll() }.keyboardShortcut(".", modifiers: [.command, .option])
             Divider()
-            Button(store.transfer.sessionState ? "Возобновить работу движка" : "Приостановить всё до отмены") {
-                let path = store.transfer.sessionState ? "transfer/resumeSession" : "transfer/pauseSession"
+            Button(store.isSuspended ? "Возобновить работу движка" : "Приостановить всё до отмены") {
+                let path = store.isSuspended ? "transfer/resumeSession" : "transfer/pauseSession"
                 store.perform { try await $0.post(path) }
             }
             Divider()

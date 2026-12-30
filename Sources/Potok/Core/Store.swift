@@ -13,6 +13,7 @@ struct AddRequest: Identifiable {
 }
 
 struct SpeedSample: Identifiable, Equatable {
+    /// Секунда, когда сделан замер: без окна они идут реже.
     let id: Int
     let download: Int64
     let upload: Int64
@@ -33,7 +34,11 @@ final class Store {
     private(set) var isLoaded = false
     private(set) var categories: [Category] = []
     private(set) var tags: [String] = []
-    var slowMode: Bool { transfer.useAltSpeedLimits }
+    /// Отдельно от `transfer`: тот меняется каждую секунду и заставлял бы меню и панель пересчитываться.
+    private(set) var slowMode = false
+    /// Вся работа движка приостановлена.
+    private(set) var isSuspended = false
+    private(set) var counts = ListCounts()
 
     var selection: Set<String> = []
     /// Раздачи, которые ждут просмотра, и номер видео в каждой.
@@ -54,7 +59,6 @@ final class Store {
     @ObservationIgnored private var queue: [AddRequest] = []
     @ObservationIgnored private var polling: Task<Void, Never>?
     @ObservationIgnored private var activity: (any NSObjectProtocol)?
-    @ObservationIgnored private var sampleID = 0
 
     init(engine: Engine = Engine()) {
         self.engine = engine
@@ -62,7 +66,10 @@ final class Store {
 
     var selected: [Torrent] { torrents.filter { selection.contains($0.hash) } }
 
-    func count(_ filter: Filter) -> Int { torrents.count(where: filter.matches) }
+    /// Видно ли хоть одно окно. Значок в строке меню не считается, а его открытое окошко — да.
+    static var isOnScreen: Bool {
+        NSApp.windows.contains { $0.isKeyWindow || ($0.canBecomeMain && $0.occlusionState.contains(.visible)) }
+    }
 
     // MARK: Жизненный цикл
 
@@ -75,8 +82,15 @@ final class Store {
         notifier.activate()
         polling = Task {
             await engine.start()
+            var skipped = 0
             while !Task.isCancelled {
-                await refresh()
+                // без окна хватает опроса раз в 3 секунды; когда оно появится, обновим в ту же секунду
+                if skipped >= 2 || !isLoaded || Self.isOnScreen {
+                    skipped = 0
+                    await refresh()
+                } else {
+                    skipped += 1
+                }
                 if engine.api != nil, updates.isDue, Date.now > nextUpdateCheck { checkUpdates() }
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -118,15 +132,24 @@ final class Store {
                 done.forEach(notifier.finished)
                 if !done.isEmpty, newList.allSatisfy({ $0.isComplete || $0.phase.isStopped }) { allFinished() }
             }
-            if torrents != newList { torrents = newList }
+            if torrents != newList {
+                torrents = newList
+                let newCounts = ListCounts(newList)
+                if counts != newCounts { counts = newCounts }
+            }
             if transfer != newTransfer { transfer = newTransfer }
+            if slowMode != newTransfer.useAltSpeedLimits { slowMode = newTransfer.useAltSpeedLimits }
+            if isSuspended != newTransfer.sessionState { isSuspended = newTransfer.sessionState }
             if categories != overview.categories { categories = overview.categories }
             if tags != overview.tags { tags = overview.tags }
             if !setAside.isEmpty { await restoreSetAside(api) }
-            isLoaded = true
-            selection.formIntersection(newList.map(\.hash))
-            sampleID += 1
-            history = history.suffix(59) + [SpeedSample(id: sampleID, download: newTransfer.dlInfoSpeed, upload: newTransfer.upInfoSpeed)]
+            if !isLoaded { isLoaded = true }
+            // присваивание без нужды обновило бы всё окно
+            let remaining = selection.intersection(newList.map(\.hash))
+            if selection != remaining { selection = remaining }
+            let second = Int(ProcessInfo.processInfo.systemUptime)
+            history = history.filter { $0.id > second - 60 && $0.id < second }
+                + [SpeedSample(id: second, download: newTransfer.dlInfoSpeed, upload: newTransfer.upInfoSpeed)]
             updateSleepPrevention()
         } catch {
             // движок перезапускается или занят — следующий опрос через секунду

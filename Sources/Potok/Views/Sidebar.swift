@@ -45,56 +45,70 @@ struct Sidebar: View {
     @AppStorage("sidebar.trackers") private var showTrackers = false
 
     var body: some View {
-        List(selection: $selection) {
-            Section("Раздачи") {
-                ForEach(Filter.allCases) { row(.filter($0), $0.symbol) }
-            }
-            Section("Инструменты") {
-                Label("Поиск", systemImage: "magnifyingglass").tag(SidebarItem.search)
-                Label("RSS", systemImage: "dot.radiowaves.up.forward").tag(SidebarItem.rss)
-                Label("Создание торрента", systemImage: "doc.badge.plus").tag(SidebarItem.creator)
-                Label("Журнал", systemImage: "list.bullet.rectangle").tag(SidebarItem.log)
-            }
-            Section("Категории", isExpanded: $showCategories) {
-                ForEach(store.categories) { category in
-                    row(.category(category.name), "square.grid.2x2").contextMenu {
-                        Button("Изменить…") { store.sheet = .category(category, isNew: false, assign: []) }
-                        Button("Удалить категорию", role: .destructive) {
-                            store.perform { try await $0.post("torrents/removeCategories", ["categories": category.name]) }
+        // карточка под списком, а не поверх: сквозь щели вокруг неё были видны обрывки строк
+        VStack(spacing: 0) {
+            List(selection: $selection) {
+                Section("Раздачи") {
+                    ForEach(Filter.allCases) { row(.filter($0), $0.symbol) }
+                }
+                Section("Инструменты") {
+                    Label("Поиск", systemImage: "magnifyingglass").tag(SidebarItem.search)
+                    Label("RSS", systemImage: "dot.radiowaves.up.forward").tag(SidebarItem.rss)
+                    Label("Создание торрента", systemImage: "doc.badge.plus").tag(SidebarItem.creator)
+                    Label("Журнал", systemImage: "list.bullet.rectangle").tag(SidebarItem.log)
+                }
+                Section("Категории", isExpanded: $showCategories) {
+                    ForEach(store.categories) { category in
+                        row(.category(category.name), "square.grid.2x2").contextMenu {
+                            Button("Изменить…") { store.sheet = .category(category, isNew: false, assign: []) }
+                            Button("Удалить категорию", role: .destructive) {
+                                store.perform { try await $0.post("torrents/removeCategories", ["categories": category.name]) }
+                            }
                         }
                     }
+                    row(.category(""), "square.dashed")
+                    Button("Новая категория…", systemImage: "plus") { store.sheet = .category(Category(), isNew: true, assign: []) }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
                 }
-                row(.category(""), "square.dashed")
-                Button("Новая категория…", systemImage: "plus") { store.sheet = .category(Category(), isNew: true, assign: []) }
+                Section("Метки", isExpanded: $showTags) {
+                    ForEach(store.tags, id: \.self) { tag in
+                        row(.tag(tag), "tag").contextMenu {
+                            Button("Удалить метку", role: .destructive) {
+                                store.perform { try await $0.post("torrents/deleteTags", ["tags": tag]) }
+                            }
+                        }
+                    }
+                    row(.tag(""), "tag.slash")
+                    Button("Новая метка…", systemImage: "plus") {
+                        store.sheet = .text(TextPrompt(title: String(localized: "Новая метка")) { tags in
+                            store.perform { try await $0.post("torrents/createTags", ["tags": tags]) }
+                        })
+                    }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
-            }
-            Section("Метки", isExpanded: $showTags) {
-                ForEach(store.tags, id: \.self) { tag in
-                    row(.tag(tag), "tag").contextMenu {
-                        Button("Удалить метку", role: .destructive) {
-                            store.perform { try await $0.post("torrents/deleteTags", ["tags": tag]) }
-                        }
-                    }
                 }
-                row(.tag(""), "tag.slash")
-                Button("Новая метка…", systemImage: "plus") {
-                    store.sheet = .text(TextPrompt(title: String(localized: "Новая метка")) { tags in
-                        store.perform { try await $0.post("torrents/createTags", ["tags": tags]) }
-                    })
+                Section("Трекеры", isExpanded: $showTrackers) {
+                    ForEach(store.counts.trackers.keys.sorted(), id: \.self) { row(.tracker($0), "antenna.radiowaves.left.and.right") }
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
             }
-            Section("Трекеры", isExpanded: $showTrackers) {
-                ForEach(Set(store.torrents.map(\.trackerHost)).sorted(), id: \.self) { row(.tracker($0), "antenna.radiowaves.left.and.right") }
-            }
+            SpeedCard().padding(10)
         }
         .navigationSplitViewColumnWidth(min: 200, ideal: 225, max: 300)
-        .safeAreaInset(edge: .bottom) { SpeedCard().padding(10) }
     }
 
     private func row(_ item: SidebarItem, _ symbol: String) -> some View {
         Label(item.title, systemImage: symbol)
-            .badge(store.torrents.count(where: item.matches))
+            .badge(count(item))
             .tag(item)
+    }
+
+    private func count(_ item: SidebarItem) -> Int {
+        let counts = store.counts
+        return switch item {
+        case .filter(let filter): counts.filters[filter] ?? 0
+        case .category(let name): counts.categories[name] ?? 0
+        case .tag(let name): counts.tags[name] ?? 0
+        case .tracker(let host): counts.trackers[host] ?? 0
+        case .search, .rss, .creator, .log: 0
+        }
     }
 }

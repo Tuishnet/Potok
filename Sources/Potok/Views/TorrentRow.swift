@@ -90,6 +90,8 @@ struct TorrentRow: View {
 struct StatusRing: View {
     let phase: Phase
     let progress: Double
+    /// Внутри `Form` анимацию надо выключать: на каждом её кадре форма пересчитывает раскладку всех строк.
+    var isAnimated = true
 
     var body: some View {
         ZStack {
@@ -99,7 +101,8 @@ struct StatusRing: View {
                 .trim(from: 0, to: min(max(progress, 0), 1))
                 .stroke(phase.color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.smooth, value: progress)
+                // только на целых процентах: иначе кольцо анимировалось бы без остановки
+                .animation(isAnimated ? .smooth : nil, value: Int(progress * 100))
             Image(systemName: phase.symbol)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(phase.color)

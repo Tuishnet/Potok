@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,13 +13,6 @@ struct MainView: View {
     @AppStorage(SettingsKey.sort) private var sort = SortOrder.added
 
     private var current: SidebarItem { item ?? .filter(.all) }
-
-    private var visible: [Torrent] {
-        let item = current
-        return sort.sort(store.torrents.filter {
-            item.matches($0) && (search.isEmpty || $0.name.localizedStandardContains(search))
-        })
-    }
 
     var body: some View {
         @Bindable var store = store
@@ -64,14 +56,17 @@ struct MainView: View {
     }
 
     private var torrentList: some View {
-            content
-                .navigationTitle(current.title)
-                .navigationSubtitle(subtitle)
-                .toolbar { toolbar }
-                .searchable(text: $search, placement: .toolbar, prompt: "Найти в списке")
-                .inspector(isPresented: $showInspector) {
-                    InspectorView().inspectorColumnWidth(min: 280, ideal: 320, max: 460)
-                }
+        // не .inspector: он расширяет под «Сведения» всё окно, и при открытии оно дёргается влево
+        HSplitView {
+            content.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).layoutPriority(1)
+            if showInspector {
+                InspectorView().frame(minWidth: 320, maxWidth: 460, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle(current.title)
+        .modifier(SpeedSubtitle())
+        .toolbar { toolbar }
+        .searchable(text: $search, placement: .toolbar, prompt: "Найти в списке")
     }
 
     private var deleteTitle: String {
@@ -79,11 +74,6 @@ struct MainView: View {
             return String(localized: "Удалить «\(name)»?")
         }
         return String(localized: "Удалить раздачи (\(deleting.count))?")
-    }
-
-    private var subtitle: String {
-        if store.transfer.sessionState { return String(localized: "Всё приостановлено") }
-        return "↓ \(Format.speed(store.transfer.dlInfoSpeed))   ↑ \(Format.speed(store.transfer.upInfoSpeed))"
     }
 
     @ViewBuilder private var content: some View {
@@ -99,59 +89,17 @@ struct MainView: View {
         case _ where !store.isLoaded:
             ProgressView("Запускаю движок…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case _ where store.torrents.isEmpty:
-            ContentUnavailableView {
-                Label("Пока пусто", systemImage: "arrow.down.circle")
-            } description: {
-                Text("Перетащи сюда .torrent или добавь magnet-ссылку.")
-            } actions: {
-                Button("Добавить торрент") { store.addFromClipboard() }.buttonStyle(.glassProminent)
-                Button("Выбрать файл…") { isImporting = true }.buttonStyle(.glass)
-            }
-        case _ where visible.isEmpty:
-            if search.isEmpty {
-                ContentUnavailableView("Здесь ничего нет", systemImage: "tray")
-            } else {
-                ContentUnavailableView.search(text: search)
-            }
         default:
-            list
+            TorrentList(item: current, search: search, sort: sort, deleting: $deleting, isImporting: $isImporting)
         }
-    }
-
-    private var list: some View {
-        @Bindable var store = store
-        return List(visible, selection: $store.selection) { torrent in
-            TorrentRow(torrent: torrent)
-                .swipeActions(edge: .trailing) {
-                    Button("Удалить", systemImage: "trash", role: .destructive) { deleting = [torrent.hash] }
-                }
-                .swipeActions(edge: .leading) {
-                    if torrent.phase.isStopped {
-                        Button("Продолжить", systemImage: "play.fill") { store.start([torrent.hash]) }.tint(.green)
-                    } else {
-                        Button("Пауза", systemImage: "pause.fill") { store.pause([torrent.hash]) }.tint(.orange)
-                    }
-                }
-        }
-        .animation(.snappy, value: visible.map(\.hash))
-        .contextMenu(forSelectionType: String.self) { hashes in
-            if !hashes.isEmpty { TorrentMenu(hashes: hashes) { deleting = hashes } }
-        } primaryAction: { hashes in
-            if let torrent = store.torrents.first(where: { hashes.contains($0.hash) }) { store.reveal(torrent) }
-        }
-        .onDeleteCommand { deleting = store.selection }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        let selected = store.selected
         ToolbarItemGroup {
-            Button("Продолжить", systemImage: "play.fill") { store.start(store.selection) }
-                .disabled(!selected.contains { $0.phase.isStopped || $0.phase.isProblem })
-            Button("Пауза", systemImage: "pause.fill") { store.pause(store.selection) }
-                .disabled(!selected.contains { !$0.phase.isStopped })
+            ResumeButton()
+            PauseButton()
             Button("Удалить", systemImage: "trash") { deleting = store.selection }
-                .disabled(selected.isEmpty)
+                .disabled(store.selection.isEmpty)
         }
         ToolbarSpacer(.fixed)
         ToolbarItemGroup {
@@ -181,6 +129,93 @@ struct MainView: View {
     }
 }
 
+// Всё, что меняется каждую секунду, живёт в отдельных видах: иначе вместе с ними пересчитывалось бы всё окно.
+
+private struct SpeedSubtitle: ViewModifier {
+    @Environment(Store.self) private var store
+
+    func body(content: Content) -> some View { content.navigationSubtitle(text) }
+
+    private var text: String {
+        if store.isSuspended { return String(localized: "Всё приостановлено") }
+        return "↓ \(Format.speed(store.transfer.dlInfoSpeed))   ↑ \(Format.speed(store.transfer.upInfoSpeed))"
+    }
+}
+
+private struct ResumeButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Button("Продолжить", systemImage: "play.fill") { store.start(store.selection) }
+            .disabled(!store.selected.contains { $0.phase.isStopped || $0.phase.isProblem })
+    }
+}
+
+private struct PauseButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        Button("Пауза", systemImage: "pause.fill") { store.pause(store.selection) }
+            .disabled(!store.selected.contains { !$0.phase.isStopped })
+    }
+}
+
+private struct TorrentList: View {
+    @Environment(Store.self) private var store
+    let item: SidebarItem
+    let search: String
+    let sort: SortOrder
+    @Binding var deleting: Set<String>
+    @Binding var isImporting: Bool
+
+    var body: some View {
+        // один раз на обновление: фильтр и сортировка идут по всему списку
+        let visible = sort.sort(store.torrents.filter {
+            item.matches($0) && (search.isEmpty || $0.name.localizedStandardContains(search))
+        })
+        if store.torrents.isEmpty {
+            ContentUnavailableView {
+                Label("Пока пусто", systemImage: "arrow.down.circle")
+            } description: {
+                Text("Перетащи сюда .torrent\nили добавь magnet-ссылку.")
+            } actions: {
+                Button("Добавить торрент") { store.addFromClipboard() }.buttonStyle(.glassProminent)
+                Button("Выбрать файл…") { isImporting = true }.buttonStyle(.glass)
+            }
+        } else if !visible.isEmpty {
+            list(visible)
+        } else if search.isEmpty {
+            ContentUnavailableView("Здесь ничего нет", systemImage: "tray")
+        } else {
+            ContentUnavailableView.search(text: search)
+        }
+    }
+
+    private func list(_ visible: [Torrent]) -> some View {
+        @Bindable var store = store
+        return List(visible, selection: $store.selection) { torrent in
+            TorrentRow(torrent: torrent)
+                .swipeActions(edge: .trailing) {
+                    Button("Удалить", systemImage: "trash", role: .destructive) { deleting = [torrent.hash] }
+                }
+                .swipeActions(edge: .leading) {
+                    if torrent.phase.isStopped {
+                        Button("Продолжить", systemImage: "play.fill") { store.start([torrent.hash]) }.tint(.green)
+                    } else {
+                        Button("Пауза", systemImage: "pause.fill") { store.pause([torrent.hash]) }.tint(.orange)
+                    }
+                }
+        }
+        .animation(.snappy, value: visible.map(\.hash))
+        .contextMenu(forSelectionType: String.self) { hashes in
+            if !hashes.isEmpty { TorrentMenu(hashes: hashes) { deleting = hashes } }
+        } primaryAction: { hashes in
+            if let torrent = store.torrents.first(where: { hashes.contains($0.hash) }) { store.reveal(torrent) }
+        }
+        .onDeleteCommand { deleting = store.selection }
+    }
+}
+
 private struct DropHint: View {
     var body: some View {
         Label("Отпусти, чтобы добавить", systemImage: "arrow.down.doc")
@@ -197,20 +232,9 @@ struct SpeedCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Chart(store.history) { sample in
-                AreaMark(x: .value("Время", sample.id), y: .value("Загрузка", sample.download))
-                    .foregroundStyle(.linearGradient(colors: [.accentColor.opacity(0.45), .accentColor.opacity(0.03)], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Время", sample.id), y: .value("Загрузка", sample.download), series: .value("Вид", "down"))
-                    .foregroundStyle(Color.accentColor)
-                LineMark(x: .value("Время", sample.id), y: .value("Отдача", sample.upload), series: .value("Вид", "up"))
-                    .foregroundStyle(.green)
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartXScale(domain: chartRange)
-            .chartYScale(domain: 0...max(64_000, store.history.map { max($0.download, $0.upload) }.max() ?? 0))
-            .frame(height: 38)
-            .accessibilityHidden(true)
+            SpeedChart(samples: store.history)
+                .frame(height: 38)
+                .accessibilityHidden(true)
 
             HStack {
                 Label(Format.speed(store.transfer.dlInfoSpeed), systemImage: "arrow.down").foregroundStyle(.tint)
@@ -231,16 +255,58 @@ struct SpeedCard: View {
         .glassEffect(in: .rect(cornerRadius: 16))
     }
 
-    private var chartRange: ClosedRange<Int> {
-        let last = max(store.history.last?.id ?? 0, 60)
-        return (last - 59)...last
-    }
-
     private var connection: (String, Color, String) {
         switch store.transfer.connectionStatus {
         case "connected": (String(localized: "Подключено"), .green, String(localized: "Другие участники могут подключаться к тебе."))
         case "firewalled": (String(localized: "Только исходящие"), .orange, String(localized: "Качать можно, но сами участники к тебе пока не подключались. Возможно, закрыт порт."))
         default: (String(localized: "Нет соединения"), .secondary, String(localized: "Движок не принимает соединения."))
         }
+    }
+}
+
+/// Скорость за последнюю минуту. Рисуем сами: Swift Charts каждую секунду собирал бы график из полутора сотен частей.
+private struct SpeedChart: View {
+    let samples: [SpeedSample]
+
+    var body: some View {
+        Canvas { context, size in
+            guard let last = samples.last?.id else { return }
+            let samples = filled(to: last - 59)
+            let top = Double(max(64_000, samples.map { max($0.download, $0.upload) }.max() ?? 0))
+            func points(_ speed: (SpeedSample) -> Int64) -> [CGPoint] {
+                samples.map { sample in
+                    // линия толщиной 2 не должна обрезаться у краёв
+                    CGPoint(x: size.width * (1 - Double(last - sample.id) / 59),
+                            y: 1 + (size.height - 2) * (1 - Double(speed(sample)) / top))
+                }
+            }
+            // обе линии лежат на нуле и закрывали бы друг друга
+            if samples.allSatisfy({ $0.download == 0 && $0.upload == 0 }) {
+                var idle = Path()
+                idle.addLines(points(\.download))
+                context.stroke(idle, with: .color(.secondary.opacity(0.4)), lineWidth: 2)
+                return
+            }
+            let download = points(\.download)
+            var line = Path()
+            line.addLines(download)
+            var area = line
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: download[0].x, y: size.height))
+            area.closeSubpath()
+            context.fill(area, with: .linearGradient(Gradient(colors: [.accentColor.opacity(0.45), .accentColor.opacity(0.03)]),
+                                                     startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+            context.stroke(line, with: .color(.accentColor), lineWidth: 2)
+            var upload = Path()
+            upload.addLines(points(\.upload))
+            context.stroke(upload, with: .color(.green), lineWidth: 2)
+        }
+    }
+
+    /// Дотягивает линию до левого края: до запуска скорость была нулевой, а короткий пропуск — это редкие замеры без окна.
+    private func filled(to start: Int) -> [SpeedSample] {
+        guard let first = samples.first, first.id > start else { return samples }
+        if first.id - start <= 3 { return [SpeedSample(id: start, download: first.download, upload: first.upload)] + samples }
+        return [SpeedSample(id: start, download: 0, upload: 0), SpeedSample(id: first.id - 1, download: 0, upload: 0)] + samples
     }
 }
